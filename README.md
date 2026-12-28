@@ -11,63 +11,59 @@ A highly available three-tier web application design in `us-east-1`, across two 
 ## Architecture breakdown
 
 ### 1. Edge and DNS
-Route 53 resolves the domain names. CloudFront serves static files from a private S3 bucket using Origin Access Control.
+Route 53 handles DNS resolution. CloudFront serves content from a private S3 bucket through Origin Access Control (OAC), with Block Public Access enabled.
 
 ### 2. Public subnets
-The Application Load Balancer spans both Availability Zones, is protected by AWS WAF and forwards requests to healthy instances. A NAT Gateway in each AZ gives private instances outbound internet access.
+Users reach the Application Load Balancer through the Internet Gateway. The ALB spans both Availability Zones, accepts HTTPS from clients and is protected by AWS WAF. A NAT Gateway in each AZ gives private instances outbound internet access.
 
 ### 3. Application tier
-EC2 instances run in private subnets inside an Auto Scaling group, created from a launch template. They have no public IPs and are managed with Session Manager.
+EC2 instances run in private app subnets inside an Auto Scaling group spanning both AZs, created from a launch template (`app-lt`). They have no public IPs.
 
 ### 4. Database tier
-RDS MySQL runs in private subnets with Multi-AZ. The primary handles reads and writes, and the standby takes over automatically on failure.
+RDS runs in private DB subnets with Multi-AZ. The primary handles reads and writes, replicates synchronously to the standby, and fails over to it automatically.
 
 ### 5. Monitoring and access control
-CloudWatch tracks metrics and raises alarms, SNS sends notifications, and IAM roles control permissions.
+CloudWatch alarms send notifications through SNS. IAM roles control permissions, AWS Secrets Manager stores secrets, and Systems Manager is used for management.
+
+## Network layout
+
+VPC: `10.0.0.0/16`
+
+| Subnet | AZ A | AZ B |
+|---|---|---|
+| Public | 10.0.1.0/24 | 10.0.4.0/24 |
+| Private app | 10.0.2.0/24 | 10.0.5.0/24 |
+| Private DB | 10.0.3.0/24 | 10.0.6.0/24 |
 
 ## Services
 
 | Service | Purpose |
 |---|---|
-| VPC | Public, app and database subnets |
+| VPC + Internet Gateway | Network and internet access |
+| NAT Gateway | Outbound access for private instances |
 | ALB + EC2 Auto Scaling | Load balancing and scaling |
 | RDS Multi-AZ | Highly available database |
-| S3 + CloudFront | Static content delivery |
-| Route 53 | DNS and health checks |
-| WAF | Protection against common web attacks |
-| IAM + Systems Manager | Permissions and access without SSH |
-| CloudWatch + SNS | Dashboards, alarms and notifications |
-| Certificate Manager | HTTPS certificates |
+| S3 + CloudFront | Content delivery |
+| Route 53 | DNS resolution |
+| WAF | Web application protection |
+| Secrets Manager | Secret storage |
+| Certificate Manager | TLS certificates |
+| IAM + Systems Manager | Permissions and management |
+| CloudWatch + SNS | Alarms and notifications |
 
 ## Security
 
-- EC2 and RDS have no public access.
-- Security groups allow only: internet → ALB (443) → EC2 (80) → RDS (3306).
-- Network ACLs add a second layer of filtering on each subnet tier.
-- WAF uses AWS managed rules for common web and SQL injection attacks.
-
-## Scaling and availability
-
-- Auto Scaling: 2 to 4 instances across both AZs.
-- Target tracking keeps average CPU around 50%; step scaling handles sharp spikes above 70%.
-- The ALB sends traffic only to instances that pass the `/health` check.
-
-## Monitoring
-
-CloudWatch dashboards track EC2 CPU, ALB errors, unhealthy hosts and RDS storage. Alarms send email notifications through SNS.
+- EC2 instances have no public IPs and, like RDS, sit in private subnets.
+- The ALB security group allows HTTPS from clients.
+- The S3 bucket is private with Block Public Access enabled, and CloudFront reads it through OAC.
+- A WAF web ACL is attached to the ALB.
 
 ## Deployment outline
 
-1. Create the VPC, subnets, gateways, route tables and NACLs.
-2. Create the security groups and the EC2 IAM role.
+1. Create the VPC, subnets, Internet Gateway, NAT Gateways and route tables.
+2. Create the security groups and IAM roles.
 3. Create the Multi-AZ RDS database.
-4. Request certificates, then create the ALB, launch template and Auto Scaling group.
+4. Request ACM certificates, then create the ALB, launch template and Auto Scaling group.
 5. Attach the WAF web ACL to the ALB.
 6. Create the S3 bucket, CloudFront distribution and Route 53 records.
 7. Set up CloudWatch alarms and SNS.
-
-## Possible improvements
-
-- Add a WAF web ACL to CloudFront.
-- Store database credentials in AWS Secrets Manager.
-- Define the infrastructure with CloudFormation or Terraform.

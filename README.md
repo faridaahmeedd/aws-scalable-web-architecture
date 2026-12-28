@@ -1,12 +1,16 @@
 # Scalable Web Application with ALB and Auto Scaling
 
-AWS Solutions Architect – Associate graduation project (Manara), Project 1.
+AWS Solutions Architect – Associate graduation project.
 
 A highly available three-tier web application design in `us-east-1`, across two Availability Zones.
 
 > This repository documents the architecture design.
 
 ![Architecture diagram](architecture.png)
+
+## Solution overview
+
+This project is a design for a highly available three-tier web application on AWS. An Application Load Balancer distributes requests to EC2 instances in an Auto Scaling group across two Availability Zones, and Amazon RDS Multi-AZ provides database failover. CloudFront serves content from a private S3 bucket, AWS WAF protects the load balancer, and CloudWatch with SNS handles alarms and notifications.
 
 ## Architecture breakdown
 
